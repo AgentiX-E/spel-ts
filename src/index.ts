@@ -137,7 +137,7 @@ export { SpelDiagnosticEngine } from './language/diagnostic-engine.js';
 
 // — Completions —
 export { CompletionKind } from './language/completion-engine.js';
-export type { CompletionItem } from './language/completion-engine.js';
+export type { CompletionItem, CompletionResult } from './language/completion-engine.js';
 export { SpelCompletionEngine } from './language/completion-engine.js';
 
 // — Formatting —

@@ -100,6 +100,45 @@ parser.parseExpression('user.age > 18').getValueWithContext(dataCtx); // true
 
 Full API documentation is available at: https://AgentiX-E.github.io/spel-ts/
 
+### Completions
+
+`SpelCompletionEngine` offers static and context-aware completions, including member completion
+after a dot. `getCompletionResult` returns the replacement range together with the items, so an
+editor can replace only the member prefix and leave the receiver in place.
+
+```typescript
+import { SpelCompletionEngine, type ContextSchema } from '@agentix-e/spel-ts';
+
+const schema: ContextSchema = {
+  root: null,
+  variables: { order: { type: 'Order' } },
+  beans: {},
+  types: {
+    Order: {
+      className: 'com.example.Order',
+      fields: { total: { type: 'number' } },
+      methods: { findItem: { returnType: 'Item', params: [{ name: 'id', type: 'string' }] } },
+    },
+    Item: {
+      className: 'com.example.Item',
+      fields: { name: { type: 'string' } },
+    },
+  },
+  functions: {},
+};
+
+const result = SpelCompletionEngine.getCompletionResult('#order.fi', '#order.fi'.length, schema);
+// result.from === '#order.'.length, result.prefix === 'fi'
+// result.items contains the findItem() method with insertText 'findItem($1)'
+
+// Member chains resolve level by level — the call's return type is `Item`:
+SpelCompletionEngine.getCompletions('#order.findItem().', 18, schema); // -> Item fields
+```
+
+The flat list still applies outside a member access: keywords, operators, variables, beans, type
+references and functions are offered by prefix. `CompletionResult` carries `from`, `prefix` and
+`items`; `getCompletions` returns the same items as before.
+
 ### Core Classes
 
 ```typescript
@@ -123,8 +162,8 @@ import {
 
 | Metric | Value |
 |--------|-------|
-| Tests | 1,110 passing |
-| Coverage | 96.16% statements / 95.17% branches |
+| Tests | 1,691 passing |
+| Coverage | 97.13% statements / 96.14% branches / 97.67% functions / 97.27% lines |
 | TypeScript | 5.x strict mode |
 | Bundles | ESM + CJS |
 | Dependencies | 0 runtime dependencies |
@@ -141,7 +180,7 @@ Yes. spel-ts has zero native dependencies and ships as both ESM and CJS bundles.
 Unlike generic expression parsers (mathjs, expr-eval), spel-ts specifically targets Spring SpEL compatibility — making it the only choice for projects migrating from or integrating with Spring ecosystems.
 
 ### What's the performance like?
-The parser is hand-written (not generated) and optimized for TypeScript. Typical expressions evaluate in microseconds. Over 1,500 tests validate correctness and performance characteristics, including an executable conformance corpus that cites the Spring Framework for every case.
+The parser is hand-written (not generated) and optimized for TypeScript. Typical expressions evaluate in microseconds. Over 1,680 tests validate correctness and performance characteristics, including an executable conformance corpus that cites the Spring Framework for every case.
 
 ## License
 

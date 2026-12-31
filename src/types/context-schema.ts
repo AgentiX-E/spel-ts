@@ -107,6 +107,9 @@ export interface TypeSchema {
   /** Description for semantic matching */
   description?: string;
 
+  /** Instance fields, used to complete members after a dot */
+  fields?: Record<string, FieldSchema>;
+
   /** Instance methods */
   methods?: Record<string, MethodSchema>;
 

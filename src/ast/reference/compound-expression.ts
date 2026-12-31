@@ -9,7 +9,7 @@ export class CompoundExpression extends SpelNodeImpl {
   }
 
   public getValueInternal(state: ExpressionState): TypedValue {
-    let result: TypedValue = TypedValue.NULL;
+    let result = TypedValue.NULL;
     for (let i = 0; i < this.children.length; i++) {
       const childState = i === 0 ? state : state.createChildState(result.getValue());
       result = this.children[i]!.getValue(childState);

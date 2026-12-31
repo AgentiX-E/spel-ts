@@ -197,7 +197,7 @@ describe('java.lang numeric wrappers', () => {
 
   it('exposes the remaining numeric constants', () => {
     expect(descriptor('Double').getStaticField('NEGATIVE_INFINITY')).toBe(Number.NEGATIVE_INFINITY);
-    expect(Number.isNaN(descriptor('Double').getStaticField('NaN') as number)).toBe(true);
+    expect(Number.isNaN(descriptor('Double').getStaticField('NaN'))).toBe(true);
     expect(descriptor('Boolean').getStaticField('TRUE')).toBe(true);
     expect(descriptor('Boolean').getStaticField('FALSE')).toBe(false);
   });

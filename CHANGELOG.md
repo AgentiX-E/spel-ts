@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-30
+
+### Added
+
+- **Member completion after a dot.** `SpelCompletionEngine.getCompletions` and the new
+  `getCompletionResult` resolve the receiver to the left of `.` (or the safe-navigation `.` of
+  `?.`) through the `ContextSchema` and return that receiver's fields and methods, filtered by
+  the member prefix. Receivers may be variables, beans, type references, functions, root
+  fields, root methods, or a chain of field accesses and calls (`#order.customer.address.`,
+  `#order.findItem().`); the type may be named by its schema key, its simple class name or its
+  fully-qualified `className`. The replacement range starts at the member prefix, so the
+  receiver and the dot stay outside it, and an unresolvable receiver yields no members rather
+  than falling back to the flat list. Non-member positions keep the previous flat behaviour.
+- `CompletionResult` (`{ from, prefix, items }`) and `getCompletionResult(expression, position,
+  contextSchema?)`, which expose the replacement range alongside the items. `getCompletions`
+  returns the same items and is unchanged in signature.
+- `TypeSchema.fields` describes a type's instance fields, so fields declared on a type complete
+  after a dot just like methods do. `TypeSchema` members used as a static receiver (`T(String).`)
+  complete through `staticMethods`.
+- Method completions now carry one positional snippet placeholder per parameter
+  (`compare($1, $2)`), and a parameterless method inserts its parentheses (`isEmpty()`).
+
+### Fixed
+
+- A type receiver's instance-member list no longer includes its `staticMethods`; static members
+  appear only on the type itself, matching SpEL's `T(...)` access.
+- **Invalid-character tokenizer errors carried swapped constructor arguments.** The three
+  `NOT_VALID_CHAR` throws passed the message code where the position belongs and the position
+  where the message code belongs, so the exception reported position `1002` and a numeric
+  message code. Position and code are now in their declared order, covered by a tokenizer test.
+- TypeScript-ESLint 8.79 findings in `compound-expression.ts` and the `java-types` test were
+  addressed (a redundant type annotation and an unnecessary assertion); no runtime change.
+
+### Changed
+
+- Development dependencies refreshed to their patched releases (`vite` 8.4.6, `minimatch`
+  override `>=11.0.8`, `eslint` 10.17, `typescript-eslint` 8.79, `vitest` 4.1.12), which closes
+  every open advisory in the lockfile.
+
 ## [2.0.2] - 2026-09-14
 
 ### Fixed

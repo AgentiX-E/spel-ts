@@ -1,4 +1,10 @@
-import type { ContextSchema } from '../types/context-schema.js';
+import type {
+  ContextSchema,
+  FieldSchema,
+  MethodSchema,
+  TypeSchema,
+} from '../types/context-schema.js';
+import { isIdentifierPart } from '../tokenizer/char-flags.js';
 
 /**
  * Category of a completion suggestion.
@@ -22,6 +28,18 @@ export interface CompletionItem {
   documentation?: string;
   insertText: string;
   sortPriority: number;
+}
+
+/**
+ * Result of a completion request, including the range the caller replaces.
+ */
+export interface CompletionResult {
+  /** Character offset where the completion replaces text. */
+  from: number;
+  /** The typed prefix this result filters by: a member prefix after a dot, or the whole reference. */
+  prefix: string;
+  /** Completion items sorted by priority and label. */
+  items: CompletionItem[];
 }
 
 /**
@@ -209,6 +227,11 @@ const STATIC_COMPLETIONS: CompletionItem[] = [
  * Provides context-aware auto-completion suggestions for editors.
  * When a ContextSchema is available, suggestions include variable names,
  * property names, method names, bean names, and type names.
+ *
+ * After a dot, the receiver at the cursor is resolved through the schema and
+ * only its members are offered, filtered by the member prefix. The result's
+ * `from` offset starts at the member prefix so a caller replaces the member
+ * name while keeping the receiver and the dot in place.
  */
 export namespace SpelCompletionEngine {
   /**
@@ -224,28 +247,43 @@ export namespace SpelCompletionEngine {
     position: number,
     contextSchema?: ContextSchema,
   ): CompletionItem[] {
-    const prefix = getPrefixAt(expression, position);
-    const items: CompletionItem[] = [];
+    return getCompletionResult(expression, position, contextSchema).items;
+  }
 
-    // Always include static completions filtered by prefix
-    for (const item of STATIC_COMPLETIONS) {
-      if (matchesPrefix(item.label, prefix)) {
-        items.push(item);
-      }
+  /**
+   * Get completion items together with the range they replace.
+   *
+   * After a member-access dot the receiver is resolved at the cursor and the
+   * result starts at the member prefix, so the receiver and dot stay outside
+   * the replaced range. Everywhere else the result starts at the whole
+   * reference token, including its `#`, `@` or `T(` introducer.
+   *
+   * @param expression The current expression text
+   * @param position Cursor position (character offset)
+   * @param contextSchema Optional context schema for context-aware completions
+   * @returns The replacement range, the filtered prefix and the sorted items
+   */
+  export function getCompletionResult(
+    expression: string,
+    position: number,
+    contextSchema?: ContextSchema,
+  ): CompletionResult {
+    const cursor = clampPosition(expression, position);
+    const member = findMemberAccess(expression, cursor);
+    if (member) {
+      const items =
+        contextSchema && member.chain
+          ? memberCompletionItems(resolveReceiver(member.chain, contextSchema), member.prefix)
+          : [];
+      return { from: member.from, prefix: member.prefix, items };
     }
 
-    // Add context-aware completions if schema is available
-    if (contextSchema) {
-      items.push(...getContextCompletions(expression, position, contextSchema, prefix));
-    }
-
-    // Sort by priority (descending) then alphabetically
-    items.sort((a, b) => {
-      if (b.sortPriority !== a.sortPriority) return b.sortPriority - a.sortPriority;
-      return a.label.localeCompare(b.label);
-    });
-
-    return items;
+    const prefix = getPrefixAt(expression, cursor);
+    return {
+      from: cursor - prefix.length,
+      prefix,
+      items: flatCompletionItems(prefix, contextSchema),
+    };
   }
 
   /**
@@ -301,7 +339,7 @@ export namespace SpelCompletionEngine {
             label: name + '()',
             kind: CompletionKind.METHOD,
             detail: schema.returnType ? `→ ${schema.returnType}` : 'Method',
-            insertText: name + '($1)',
+            insertText: methodInsertText(name, schema.params),
             sortPriority: 85,
           });
         }
@@ -316,7 +354,7 @@ export namespace SpelCompletionEngine {
           label: label + '()',
           kind: CompletionKind.FUNCTION,
           detail: schema.returnType ? `→ ${schema.returnType}` : 'Function',
-          insertText: '#' + name + '($1)',
+          insertText: '#' + methodInsertText(name, schema.params),
           sortPriority: 95,
         });
       }
@@ -355,9 +393,6 @@ export namespace SpelCompletionEngine {
 
   // ===== Private helpers =====
 
-  /** The characters a completable prefix is made of: `\w` plus the `.` of a property path. */
-  const NAME_CHARACTER = /[\w.]/;
-
   /**
    * Extract the word at the cursor position as the completion prefix.
    *
@@ -366,11 +401,12 @@ export namespace SpelCompletionEngine {
    * then rejects: the engine retries the quantified class from every offset, which measured
    * 615 ms for 32 000 characters, and this receives everything the caller passes as the
    * expression. Boundary is equivalent — the anchor makes the leftmost match the longest run
-   * ending at the cursor — and the loop visits each character once.
+   * ending at the cursor — and the loop visits each character once. Dots stay in the flat token
+   * so a call that cannot resolve a receiver still produces the same prefix as before.
    */
   function getPrefixAt(expression: string, position: number): string {
     let start = position;
-    while (start > 0 && NAME_CHARACTER.test(expression.charAt(start - 1))) {
+    while (start > 0 && isNameCharacter(expression, start - 1)) {
       start--;
     }
     // `#name`, `@bean` and `T(Type` all carry their introducer inside the prefix.
@@ -389,5 +425,443 @@ export namespace SpelCompletionEngine {
   function matchesPrefix(label: string, prefix: string): boolean {
     if (!prefix) return true;
     return label.toLowerCase().startsWith(prefix.toLowerCase());
+  }
+
+  function clampPosition(expression: string, position: number): number {
+    if (!Number.isFinite(position) || position < 0) return 0;
+    return position > expression.length ? expression.length : position;
+  }
+
+  /** A character that continues either a flat reference token or a member name. */
+  function isNameCharacter(expression: string, index: number): boolean {
+    const ch = expression.charAt(index);
+    return ch === '.' || isIdentifierPart(expression.charCodeAt(index));
+  }
+
+  function isIdentifierPartAt(expression: string, index: number): boolean {
+    return index >= 0 && isIdentifierPart(expression.charCodeAt(index));
+  }
+
+  /** Callers scan identifier parts first, so only a leading digit still has to be rejected. */
+  function isIdentifierStartAt(expression: string, index: number): boolean {
+    const code = expression.charCodeAt(index);
+    return code < 48 || code > 57;
+  }
+
+  function isWhitespace(ch: string): boolean {
+    return ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n';
+  }
+
+  function skipWhitespaceBackward(expression: string, index: number): number {
+    let i = index;
+    while (i > 0 && isWhitespace(expression.charAt(i - 1))) {
+      i--;
+    }
+    return i;
+  }
+
+  interface ChainStep {
+    name: string;
+    call: boolean;
+  }
+
+  type ReceiverPrimary =
+    | { kind: 'variable'; name: string }
+    | { kind: 'function'; name: string }
+    | { kind: 'bean'; name: string }
+    | { kind: 'type'; name: string }
+    | { kind: 'rootField'; name: string }
+    | { kind: 'rootMethod'; name: string };
+
+  interface ReceiverChain {
+    primary: ReceiverPrimary;
+    steps: ChainStep[];
+  }
+
+  interface MemberAccess {
+    from: number;
+    prefix: string;
+    /** Null when the text before the dot looks like a receiver that cannot be parsed. */
+    chain: ReceiverChain | null;
+  }
+
+  interface MemberSet {
+    fields: Record<string, FieldSchema>;
+    methods: Record<string, MethodSchema>;
+  }
+
+  const EMPTY_MEMBERS: MemberSet = { fields: {}, methods: {} };
+
+  /**
+   * Find a member-access dot immediately before the token at the cursor.
+   *
+   * The member prefix is the identifier run ending at the cursor; the receiver
+   * is the chain before the dot, parsed as a reference so a decimal literal or
+   * a malformed chain falls back to flat completion.
+   */
+  function findMemberAccess(expression: string, position: number): MemberAccess | null {
+    let memberStart = position;
+    while (memberStart > 0 && isIdentifierPartAt(expression, memberStart - 1)) {
+      memberStart--;
+    }
+    if (memberStart === 0 || expression.charAt(memberStart - 1) !== '.') return null;
+    if (memberStart >= 2 && expression.charAt(memberStart - 2) === '.') return null;
+
+    const dotIndex = memberStart - 1;
+    const safeNav = dotIndex > 0 && expression.charAt(dotIndex - 1) === '?';
+    const receiverEnd = safeNav ? dotIndex - 1 : dotIndex;
+    const prefix = expression.slice(memberStart, position);
+    const chain = parseReceiver(expression, receiverEnd);
+    if (chain) return { from: memberStart, prefix, chain };
+    // A dot with no receiver before it still offers the collection-operator snippets.
+    // When text before the dot looks like a broken receiver, report an empty member
+    // list instead of falling back to flat suggestions that do not apply after a dot.
+    const before = skipWhitespaceBackward(expression, receiverEnd);
+    const tail = before > 0 ? expression.charAt(before - 1) : '';
+    if (tail === ')' || tail === ']' || tail === "'" || tail === '"' || tail === '(') {
+      return { from: memberStart, prefix, chain: null };
+    }
+    if (before > 0 && isIdentifierPartAt(expression, before - 1)) {
+      return { from: memberStart, prefix, chain: null };
+    }
+    return null;
+  }
+
+  /** Parse the receiver chain that ends at `end` (exclusive). */
+  function parseReceiver(expression: string, end: number): ReceiverChain | null {
+    let i = end;
+    const steps: ChainStep[] = [];
+
+    for (;;) {
+      i = skipWhitespaceBackward(expression, i);
+      if (i <= 0) return null;
+
+      const last = expression.charAt(i - 1);
+      const segment =
+        last === ')'
+          ? parseParenSegment(expression, i)
+          : isIdentifierPartAt(expression, i - 1)
+            ? parseNameSegment(expression, i)
+            : null;
+      if (!segment) return null;
+
+      if (segment.primary) {
+        const before = skipWhitespaceBackward(expression, segment.start);
+        if (before > 0 && expression.charAt(before - 1) === '.') return null;
+        return { primary: segment.primary, steps: steps.reverse() };
+      }
+
+      const step = segment.step;
+      const before = skipWhitespaceBackward(expression, segment.start);
+      if (before > 0 && expression.charAt(before - 1) === '.') {
+        let separatorStart = before - 1;
+        if (separatorStart > 0 && expression.charAt(separatorStart - 1) === '?') {
+          separatorStart--;
+        }
+        if (separatorStart > 0 && expression.charAt(separatorStart - 1) === '.') return null;
+        steps.push(step);
+        i = separatorStart;
+        continue;
+      }
+
+      if (step.call) {
+        return { primary: { kind: 'rootMethod', name: step.name }, steps: steps.reverse() };
+      }
+      return { primary: { kind: 'rootField', name: step.name }, steps: steps.reverse() };
+    }
+  }
+
+  type Segment =
+    | { primary: ReceiverPrimary; start: number; step?: undefined }
+    | { step: ChainStep; start: number; primary?: undefined };
+
+  /** Parse an identifier token ending at `end`, with its `#` or `@` introducer. */
+  function parseNameSegment(expression: string, end: number): Segment | null {
+    let start = end;
+    while (start > 0 && isIdentifierPartAt(expression, start - 1)) {
+      start--;
+    }
+    if (!isIdentifierStartAt(expression, start)) return null;
+    const name = expression.slice(start, end);
+    const introducer = expression.charAt(start - 1);
+    if (introducer === '#' || introducer === '@') {
+      const beforeIntroducer = expression.charAt(start - 2);
+      if (
+        beforeIntroducer &&
+        (isIdentifierPartAt(expression, start - 2) || beforeIntroducer === '.')
+      ) {
+        return null;
+      }
+      return {
+        primary: { kind: introducer === '#' ? 'variable' : 'bean', name },
+        start: start - 1,
+      };
+    }
+    return { step: { name, call: false }, start };
+  }
+
+  /** Parse a `(...)` call ending at `end`, or a `T(Type)` reference. */
+  function parseParenSegment(expression: string, end: number): Segment | null {
+    const open = findMatchingOpenParen(expression, end - 1);
+    if (open < 0) return null;
+
+    const nameEnd = skipWhitespaceBackward(expression, open);
+    let nameStart = nameEnd;
+    while (nameStart > 0 && isIdentifierPartAt(expression, nameStart - 1)) {
+      nameStart--;
+    }
+    if (nameStart === nameEnd || !isIdentifierStartAt(expression, nameStart)) return null;
+    const name = expression.slice(nameStart, nameEnd);
+    const introducer = expression.charAt(nameStart - 1);
+
+    if (introducer === '#') {
+      const beforeIntroducer = expression.charAt(nameStart - 2);
+      if (
+        beforeIntroducer &&
+        (isIdentifierPartAt(expression, nameStart - 2) || beforeIntroducer === '.')
+      ) {
+        return null;
+      }
+      return { primary: { kind: 'function', name }, start: nameStart - 1 };
+    }
+
+    if (isTypeReferenceCall(name, introducer, expression, nameStart)) {
+      const inner = expression.slice(open + 1, end - 1).trim();
+      const typeName = normalizeTypeName(inner);
+      if (!typeName) return null;
+      return { primary: { kind: 'type', name: typeName }, start: nameStart };
+    }
+
+    return { step: { name, call: true }, start: nameStart };
+  }
+
+  function isTypeReferenceCall(
+    name: string,
+    introducer: string,
+    expression: string,
+    nameStart: number,
+  ): boolean {
+    if (name !== 'T') return false;
+    if (introducer === '.' || introducer === '#' || introducer === '@') return false;
+    if (introducer && isIdentifierPartAt(expression, nameStart - 2)) return false;
+    return true;
+  }
+
+  /** Join a `T(type)` type path and reject anything that is not a dotted identifier path. */
+  function normalizeTypeName(text: string): string | null {
+    const trimmed = text.trim();
+    if (!trimmed) return null;
+    let result = '';
+    let expectIdentifier = true;
+    for (const ch of trimmed) {
+      if (ch === '.') {
+        if (expectIdentifier) return null;
+        result += '.';
+        expectIdentifier = true;
+        continue;
+      }
+      if (!isIdentifierPart(ch.charCodeAt(0))) return null;
+      if (expectIdentifier) {
+        const code = ch.charCodeAt(0);
+        if (code >= 48 && code <= 57) return null;
+      }
+      result += ch;
+      expectIdentifier = false;
+    }
+    return expectIdentifier ? null : result;
+  }
+
+  /** Find the `(` matching the `)` at `closeIndex`, skipping quoted strings. */
+  function findMatchingOpenParen(expression: string, closeIndex: number): number {
+    let depth = 0;
+    for (let i = closeIndex; i >= 0; i--) {
+      const ch = expression.charAt(i);
+      if (ch === ')') {
+        depth++;
+        continue;
+      }
+      if (ch === '(') {
+        depth--;
+        if (depth === 0) return i;
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        const previous = findOpeningQuote(expression, i);
+        if (previous < 0) return -1;
+        i = previous;
+      }
+    }
+    return -1;
+  }
+
+  function findOpeningQuote(expression: string, quoteIndex: number): number {
+    const quote = expression.charAt(quoteIndex);
+    for (let i = quoteIndex - 1; i >= 0; i--) {
+      if (expression.charAt(i) !== quote) continue;
+      let backslashes = 0;
+      for (let j = i - 1; j >= 0 && expression.charAt(j) === '\\'; j--) {
+        backslashes++;
+      }
+      if (backslashes % 2 === 0) return i;
+    }
+    return -1;
+  }
+
+  function flatCompletionItems(prefix: string, contextSchema?: ContextSchema): CompletionItem[] {
+    const items: CompletionItem[] = [];
+    for (const item of STATIC_COMPLETIONS) {
+      if (matchesPrefix(item.label, prefix)) {
+        items.push(item);
+      }
+    }
+    if (contextSchema) {
+      items.push(...getContextCompletions('', 0, contextSchema, prefix));
+    }
+    return sortItems(items);
+  }
+
+  function memberCompletionItems(members: MemberSet, prefix: string): CompletionItem[] {
+    const items: CompletionItem[] = [];
+    for (const [name, field] of Object.entries(members.fields)) {
+      if (matchesPrefix(name, prefix)) {
+        items.push({
+          label: name,
+          kind: CompletionKind.PROPERTY,
+          detail: `Field (${field.type})`,
+          documentation: field.description,
+          insertText: name,
+          sortPriority: 90,
+        });
+      }
+    }
+    collectMethodItems(items, members.methods, prefix);
+    return sortItems(items);
+  }
+
+  function collectMethodItems(
+    items: CompletionItem[],
+    methods: Record<string, MethodSchema>,
+    prefix: string,
+  ): void {
+    for (const [name, method] of Object.entries(methods)) {
+      const label = `${name}()`;
+      if (matchesPrefix(label, prefix)) {
+        items.push({
+          label,
+          kind: CompletionKind.METHOD,
+          detail: method.returnType ? `→ ${method.returnType}` : 'Method',
+          documentation: method.description,
+          insertText: methodInsertText(name, method.params),
+          sortPriority: 85,
+        });
+      }
+    }
+  }
+
+  /** Methods with parameters take one snippet placeholder per parameter; zero-argument methods insert `()`. */
+  function methodInsertText(
+    name: string,
+    params?: readonly { name: string; type: string }[],
+  ): string {
+    if (!params || params.length === 0) return `${name}()`;
+    const placeholders = params.map((_, index) => `$${index + 1}`).join(', ');
+    return `${name}(${placeholders})`;
+  }
+
+  function sortItems(items: CompletionItem[]): CompletionItem[] {
+    return items.sort((a, b) => {
+      if (b.sortPriority !== a.sortPriority) return b.sortPriority - a.sortPriority;
+      return a.label.localeCompare(b.label);
+    });
+  }
+
+  function resolveReceiver(chain: ReceiverChain, schema: ContextSchema): MemberSet {
+    let members = resolvePrimary(chain.primary, schema);
+    for (const step of chain.steps) {
+      members = resolveStep(members, step, schema);
+    }
+    return members;
+  }
+
+  function resolvePrimary(primary: ReceiverPrimary, schema: ContextSchema): MemberSet {
+    switch (primary.kind) {
+      case 'variable':
+        return resolveVariable(primary.name, schema);
+      case 'function': {
+        const fn = schema.functions[primary.name];
+        return fn ? membersForType(fn.returnType, schema) : EMPTY_MEMBERS;
+      }
+      case 'bean': {
+        const bean = schema.beans[primary.name];
+        return bean ? membersForType(bean.type, schema) : EMPTY_MEMBERS;
+      }
+      case 'type': {
+        const type = findTypeSchema(primary.name, schema);
+        return type ? { fields: {}, methods: type.staticMethods ?? {} } : EMPTY_MEMBERS;
+      }
+      case 'rootField': {
+        const field = schema.root?.fields[primary.name];
+        return field ? membersForField(field, schema) : EMPTY_MEMBERS;
+      }
+      case 'rootMethod': {
+        const method = schema.root?.methods[primary.name];
+        return method ? membersForType(method.returnType, schema) : EMPTY_MEMBERS;
+      }
+    }
+  }
+
+  function resolveVariable(name: string, schema: ContextSchema): MemberSet {
+    if (name === 'root' || name === 'this' || name === schema.root?.name) {
+      if (!schema.root) return EMPTY_MEMBERS;
+      return { fields: schema.root.fields, methods: schema.root.methods };
+    }
+    const variable = schema.variables[name];
+    return variable ? membersForType(variable.type, schema) : EMPTY_MEMBERS;
+  }
+
+  function resolveStep(members: MemberSet, step: ChainStep, schema: ContextSchema): MemberSet {
+    if (step.call) {
+      const method = members.methods[step.name];
+      return method ? membersForType(method.returnType, schema) : EMPTY_MEMBERS;
+    }
+    const field = members.fields[step.name];
+    return field ? membersForField(field, schema) : EMPTY_MEMBERS;
+  }
+
+  function membersForType(typeName: string, schema: ContextSchema): MemberSet {
+    const type = findTypeSchema(typeName, schema);
+    if (!type) return EMPTY_MEMBERS;
+    return {
+      fields: type.fields ?? {},
+      methods: type.methods ?? {},
+    };
+  }
+
+  function membersForField(field: FieldSchema, schema: ContextSchema): MemberSet {
+    const inlineFields = field.fields ?? {};
+    const typeName = field.spelType ?? field.type;
+    const type = findTypeSchema(typeName, schema);
+    return {
+      fields: { ...(type?.fields ?? {}), ...inlineFields },
+      methods: type?.methods ?? {},
+    };
+  }
+
+  function findTypeSchema(typeName: string, schema: ContextSchema): TypeSchema | undefined {
+    if (!typeName) return undefined;
+    const direct = schema.types[typeName];
+    if (direct) return direct;
+    const simple = simpleTypeName(typeName);
+    for (const [name, type] of Object.entries(schema.types)) {
+      if (type.className === typeName) return type;
+      if (simpleTypeName(name) === simple) return type;
+      if (type.className && simpleTypeName(type.className) === simple) return type;
+    }
+    return undefined;
+  }
+
+  function simpleTypeName(name: string): string {
+    const dot = name.lastIndexOf('.');
+    return dot >= 0 ? name.slice(dot + 1) : name;
   }
 }
