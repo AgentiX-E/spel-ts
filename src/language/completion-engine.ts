@@ -295,13 +295,34 @@ export namespace SpelCompletionEngine {
 
   /**
    * Get context-aware completions based on a ContextSchema.
+   *
+   * Without an explicit `prefix`, the expression and cursor position decide the
+   * result: after a member-access dot the receiver's members are returned
+   * filtered by the member prefix, and elsewhere the context entities
+   * (variables, root fields, functions, beans, types) are filtered by the
+   * reference at the cursor. Passing `prefix` keeps the original flat
+   * filtering, independent of the expression.
    */
   export function getContextCompletions(
-    _expression: string,
-    _position: number,
+    expression: string,
+    position: number,
     contextSchema: ContextSchema,
-    prefix = '',
+    prefix?: string,
   ): CompletionItem[] {
+    if (prefix !== undefined) {
+      return contextCompletionItems(contextSchema, prefix);
+    }
+    const cursor = clampPosition(expression, position);
+    const member = findMemberAccess(expression, cursor);
+    if (member) {
+      if (!member.chain) return [];
+      return memberCompletionItems(resolveReceiver(member.chain, contextSchema), member.prefix);
+    }
+    return contextCompletionItems(contextSchema, getPrefixAt(expression, cursor));
+  }
+
+  /** Flat context entities (no keywords or operators), filtered by `prefix`. */
+  function contextCompletionItems(contextSchema: ContextSchema, prefix: string): CompletionItem[] {
     const items: CompletionItem[] = [];
 
     // Variables from context schema
@@ -537,6 +558,22 @@ export namespace SpelCompletionEngine {
       if (i <= 0) return null;
 
       const last = expression.charAt(i - 1);
+      if (last === ']') {
+        const open = findMatchingOpen(expression, i - 1, '[', ']');
+        if (open < 0) return null;
+        // Selection and projection (`.?[]`, `.^[]`, `.*[]`, `.![]`) keep a
+        // collection result, so a member after them is not an element member.
+        // A plain index narrows to the indexed element and stays transparent.
+        const operator = expression.charAt(open - 1);
+        if (
+          expression.charAt(open - 2) === '.' &&
+          (operator === '?' || operator === '!' || operator === '^' || operator === '*')
+        ) {
+          return null;
+        }
+        i = open;
+        continue;
+      }
       const segment =
         last === ')'
           ? parseParenSegment(expression, i)
@@ -602,7 +639,7 @@ export namespace SpelCompletionEngine {
 
   /** Parse a `(...)` call ending at `end`, or a `T(Type)` reference. */
   function parseParenSegment(expression: string, end: number): Segment | null {
-    const open = findMatchingOpenParen(expression, end - 1);
+    const open = findMatchingOpen(expression, end - 1, '(', ')');
     if (open < 0) return null;
 
     const nameEnd = skipWhitespaceBackward(expression, open);
@@ -671,16 +708,21 @@ export namespace SpelCompletionEngine {
     return expectIdentifier ? null : result;
   }
 
-  /** Find the `(` matching the `)` at `closeIndex`, skipping quoted strings. */
-  function findMatchingOpenParen(expression: string, closeIndex: number): number {
+  /** Find the opening delimiter matching the closing one at `closeIndex`, skipping quoted strings. */
+  function findMatchingOpen(
+    expression: string,
+    closeIndex: number,
+    openChar: string,
+    closeChar: string,
+  ): number {
     let depth = 0;
     for (let i = closeIndex; i >= 0; i--) {
       const ch = expression.charAt(i);
-      if (ch === ')') {
+      if (ch === closeChar) {
         depth++;
         continue;
       }
-      if (ch === '(') {
+      if (ch === openChar) {
         depth--;
         if (depth === 0) return i;
         continue;
@@ -715,7 +757,7 @@ export namespace SpelCompletionEngine {
       }
     }
     if (contextSchema) {
-      items.push(...getContextCompletions('', 0, contextSchema, prefix));
+      items.push(...contextCompletionItems(contextSchema, prefix));
     }
     return sortItems(items);
   }
@@ -839,8 +881,10 @@ export namespace SpelCompletionEngine {
 
   function membersForField(field: FieldSchema, schema: ContextSchema): MemberSet {
     const inlineFields = field.fields ?? {};
-    const typeName = field.spelType ?? field.type;
-    const type = findTypeSchema(typeName, schema);
+    // A collection resolves to its element type when one is declared; otherwise
+    // it falls back to the field's own type.
+    const elementType = field.elementType ? findTypeSchema(field.elementType, schema) : undefined;
+    const type = elementType ?? findTypeSchema(field.spelType ?? field.type, schema);
     return {
       fields: { ...(type?.fields ?? {}), ...inlineFields },
       methods: type?.methods ?? {},

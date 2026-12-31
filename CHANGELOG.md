@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.1.0] - 2026-12-30
+## [2.1.0] - 2026-12-31
 
 ### Added
 
@@ -18,9 +18,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fully-qualified `className`. The replacement range starts at the member prefix, so the
   receiver and the dot stay outside it, and an unresolvable receiver yields no members rather
   than falling back to the flat list. Non-member positions keep the previous flat behaviour.
+- Collection fields resolve through their declared `elementType` (falling back to the field's
+  own type), and a plain index narrows to the indexed element: `#order.items[0].` completes
+  the element's members, including nested indexes and quoted keys. Selection and projection
+  operators (`.?[]`, `.^[]`, `.*[]`, `.![]`) keep a collection result and yield no element
+  members.
 - `CompletionResult` (`{ from, prefix, items }`) and `getCompletionResult(expression, position,
   contextSchema?)`, which expose the replacement range alongside the items. `getCompletions`
   returns the same items and is unchanged in signature.
+- `getContextCompletions(expression, position, contextSchema, prefix?)` now honours
+  `expression` and `position`: with no explicit prefix it resolves members after a dot and
+  filters flat context entities by the reference at the cursor, instead of always returning
+  the unfiltered entity list. Passing `prefix` keeps the previous flat filtering.
 - `TypeSchema.fields` describes a type's instance fields, so fields declared on a type complete
   after a dot just like methods do. `TypeSchema` members used as a static receiver (`T(String).`)
   complete through `staticMethods`.

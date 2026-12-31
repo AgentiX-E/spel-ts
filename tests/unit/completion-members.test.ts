@@ -35,6 +35,7 @@ const schema: ContextSchema = {
         fields: { extra: { type: 'string' }, note: { type: 'number' } },
       },
       items: { type: 'array', elementType: 'Item' },
+      bundled: { type: 'object', spelType: 'Item', elementType: 'Missing' },
     },
     methods: {
       getCustomer: { returnType: 'Customer', description: 'Returns the customer', params: [] },
@@ -80,6 +81,7 @@ const schema: ContextSchema = {
       fields: {
         customer: { type: 'object', spelType: 'Customer' },
         total: { type: 'number' },
+        items: { type: 'array', elementType: 'Item' },
       },
       methods: {
         getCustomer: { returnType: 'Customer', params: [] },
@@ -220,6 +222,27 @@ describe('receiver resolution', () => {
     expect(labelsAt('findItem(wrap(1)).')).toEqual(['qty', 'sku']);
   });
 
+  it('resolves a collection field to its element type', () => {
+    expect(labelsAt('items.')).toEqual(['qty', 'sku']);
+    expect(labelsAt('#order.items.')).toEqual(['qty', 'sku']);
+    expect(labelsAt('#order.items[0].')).toEqual(['qty', 'sku']);
+    expect(labelsAt('#order.items[0].s')).toEqual(['sku']);
+    expect(labelsAt('#order.items[0][1].')).toEqual(['qty', 'sku']);
+    expect(labelsAt("items['a]b'].")).toEqual(['qty', 'sku']);
+    expect(labelsAt('items.+[0].')).toEqual([]);
+  });
+
+  it('does not resolve an element member after a selection or projection', () => {
+    expect(labelsAt('#order.items.?[qty > 1].')).toEqual([]);
+    expect(labelsAt('#order.items.^[qty > 1].')).toEqual([]);
+    expect(labelsAt('#order.items.*[qty > 1].')).toEqual([]);
+    expect(labelsAt('#order.items.![qty].')).toEqual([]);
+  });
+
+  it('falls back to the field type when elementType is unknown', () => {
+    expect(labelsAt('bundled.')).toEqual(['qty', 'sku']);
+  });
+
   it('resolves a bean through its type', () => {
     expect(labelsAt('@validator.')).toEqual(['strict', 'validate()']);
     expect(labelsAt('@validator.valid')).toEqual(['validate()']);
@@ -277,7 +300,38 @@ describe('unresolved receivers and malformed chains', () => {
 
   it('returns no members when the receiver step does not expose one', () => {
     expect(labelsAt('#order.total.')).toEqual([]);
-    expect(labelsAt('items.')).toEqual([]);
+  });
+
+  it('getContextCompletions resolves members after a dot', () => {
+    expect(
+      SpelCompletionEngine.getContextCompletions('#StringUtils.', 13, schema).map(
+        (item) => item.label,
+      ),
+    ).toEqual(['compare()', 'concat()', 'isEmpty()', 'isNotBlank()', 'reset()', 'trim()']);
+    expect(
+      SpelCompletionEngine.getContextCompletions('#StringUtils.is', 15, schema).map(
+        (item) => item.label,
+      ),
+    ).toEqual(['isEmpty()', 'isNotBlank()']);
+    expect(SpelCompletionEngine.getContextCompletions('#missing.', 9, schema)).toEqual([]);
+    expect(SpelCompletionEngine.getContextCompletions('#order.findItem(.', 17, schema)).toEqual([]);
+  });
+
+  it('getContextCompletions keeps flat context entities outside member access', () => {
+    expect(
+      SpelCompletionEngine.getContextCompletions('#ord', 4, schema).map((item) => item.label),
+    ).toEqual(['#order']);
+    expect(
+      SpelCompletionEngine.getContextCompletions('', 0, schema).some(
+        (item) => item.label === '@validator',
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects an unclosed index bracket', () => {
+    expect(labelsAt('items[0.')).toEqual([]);
+    expect(labelsAt("items['a].")).toEqual([]);
+    expect(labelsAt('[0].')).toEqual([]);
   });
 
   it('falls back to flat completion when the receiver cannot be parsed', () => {

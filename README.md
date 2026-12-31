@@ -116,7 +116,10 @@ const schema: ContextSchema = {
   types: {
     Order: {
       className: 'com.example.Order',
-      fields: { total: { type: 'number' } },
+      fields: {
+        total: { type: 'number' },
+        items: { type: 'array', elementType: 'Item' },
+      },
       methods: { findItem: { returnType: 'Item', params: [{ name: 'id', type: 'string' }] } },
     },
     Item: {
@@ -133,11 +136,19 @@ const result = SpelCompletionEngine.getCompletionResult('#order.fi', '#order.fi'
 
 // Member chains resolve level by level — the call's return type is `Item`:
 SpelCompletionEngine.getCompletions('#order.findItem().', 18, schema); // -> Item fields
+
+// Collection fields use `elementType`; a plain index stays transparent:
+SpelCompletionEngine.getCompletions('#order.items[0].', 16, schema); // -> Item fields
+
+// The context-only API honours the expression as well when no prefix is passed:
+SpelCompletionEngine.getContextCompletions('#order.fi', 9, schema); // -> findItem($1)
 ```
 
 The flat list still applies outside a member access: keywords, operators, variables, beans, type
 references and functions are offered by prefix. `CompletionResult` carries `from`, `prefix` and
-`items`; `getCompletions` returns the same items as before.
+`items`; `getCompletions` returns the same items as before. Selection and projection operators
+(`.?[]`, `.![]`, `.^[]`, `.*[]`) produce a collection, so a member after them is not resolved as
+an element member.
 
 ### Core Classes
 
@@ -162,8 +173,8 @@ import {
 
 | Metric | Value |
 |--------|-------|
-| Tests | 1,691 passing |
-| Coverage | 97.13% statements / 96.14% branches / 97.67% functions / 97.27% lines |
+| Tests | 1,697 passing |
+| Coverage | 97.15% statements / 96.19% branches / 97.67% functions / 97.28% lines |
 | TypeScript | 5.x strict mode |
 | Bundles | ESM + CJS |
 | Dependencies | 0 runtime dependencies |
