@@ -8,6 +8,11 @@ overrides:
   esbuild: ^0.28.1
   minimatch: '>=11.0.8'
 
+patchedDependencies:
+  typedoc@0.28.20:
+    hash: 723021e6bc849f44eb0c6da42ac6c88e120c54ba9bd594b2029832b68e14865e
+    path: patches/typedoc@0.28.20.patch
+
 importers:
 
   .:
@@ -35,7 +40,7 @@ importers:
         version: 8.5.1(postcss@8.5.35)(typescript@5.9.3)(yaml@2.9.1)
       typedoc:
         specifier: ^0.28.20
-        version: 0.28.20(typescript@5.9.3)
+        version: 0.28.20(patch_hash=723021e6bc849f44eb0c6da42ac6c88e120c54ba9bd594b2029832b68e14865e)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -2605,7 +2610,7 @@ snapshots:
     dependencies:
       prelude-ls: 1.2.1
 
-  typedoc@0.28.20(typescript@5.9.3):
+  typedoc@0.28.20(patch_hash=723021e6bc849f44eb0c6da42ac6c88e120c54ba9bd594b2029832b68e14865e)(typescript@5.9.3):
     dependencies:
       '@gerrit0/mini-shiki': 3.23.0
       lunr: 2.3.9

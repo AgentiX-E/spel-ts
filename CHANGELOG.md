@@ -42,7 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Development dependencies refreshed to their patched releases (`vite` 8.4.6, `minimatch`
   override `>=11.0.8`, `eslint` 10.17, `typescript-eslint` 8.79, `vitest` 4.1.12), which closes
-  every open advisory in the lockfile.
+  every open advisory in the lockfile. The `minimatch` floor needs the same `typedoc` patch
+  the other repository carries so TypeDoc's directory globbing uses the v11 matcher API.
 
 ## [2.0.2] - 2026-09-14
 
