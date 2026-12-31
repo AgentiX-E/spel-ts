@@ -149,7 +149,9 @@ references and functions are offered by prefix. `CompletionResult` carries `from
 `items`; `getCompletions` returns the same items as before. First and last selection (`.^[]`,
 `.$[]`) yield a single element and therefore complete that element's members, like an index;
 select-all (`.?[]`) and projection (`.![]`) produce a collection, so a member after them is not
-resolved as an element member.
+resolved as an element member. Inside a string literal the cursor is in data rather than
+expression syntax, so no completions are offered there; the quote rules follow the tokenizer
+(single or double quotes, with a doubled quote as the escape).
 
 ### Core Classes
 
@@ -174,8 +176,8 @@ import {
 
 | Metric | Value |
 |--------|-------|
-| Tests | 1,700 passing |
-| Coverage | 97.15% statements / 96.26% branches / 97.67% functions / 97.29% lines |
+| Tests | 1,706 passing |
+| Coverage | 97.17% statements / 96.34% branches / 97.68% functions / 97.31% lines |
 | TypeScript | 5.x strict mode |
 | Bundles | ESM + CJS |
 | Dependencies | 0 runtime dependencies |

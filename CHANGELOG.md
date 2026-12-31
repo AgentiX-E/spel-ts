@@ -40,6 +40,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Completions were offered inside string literals.** `getCompletionResult`,
+  `getCompletions` and `getContextCompletions` parsed the raw expression without knowing
+  whether the cursor was in expression syntax, so a dot or `#name` inside a literal (for
+  example while typing `'total = #order.`) resolved as a receiver and offered its members.
+  The engine now mirrors `Tokenizer.eatStringLiteral` — single or double quotes, with a
+  doubled quote as the only escape — and returns no completions while the cursor is inside
+  an open or closed literal. The receiver's quote pairing uses the same doubled-quote rule
+  instead of treating a backslash as an escape, which SpEL does not define.
+- **`SpelFormatter.minify()` corrupted string content after a literal ending in a
+  backslash.** Its quote tracker skipped a quote preceded by `\`, so a literal such as
+  `'a\'` (a complete SpEL string whose last character is a backslash) was read as still
+  open; spaces inside the following literal were then collapsed, changing the value of
+  `'a\' + 'b  c'` to `"b c"`. Quote tracking now follows SpEL's doubled-quote escape and
+  leaves string literals byte-for-byte intact.
 - **`Selection.toStringAST()` rendered a last selection as `.*[...]`.** That is not SpEL: the
   tokenizer and parser reject the `.*[` modifier, so `SpelFormatter.format('items.$[x]')`
   produced an expression that failed to re-parse. It now emits `.$[...]`. The completion

@@ -269,6 +269,11 @@ export namespace SpelCompletionEngine {
     contextSchema?: ContextSchema,
   ): CompletionResult {
     const cursor = clampPosition(expression, position);
+    // Text inside a string literal is data, not expression syntax: a dot or a
+    // `#name` there is part of the string and must not drive completion.
+    if (isInsideStringLiteral(expression, cursor)) {
+      return { from: cursor, prefix: '', items: [] };
+    }
     const member = findMemberAccess(expression, cursor);
     if (member) {
       const items =
@@ -313,6 +318,7 @@ export namespace SpelCompletionEngine {
       return contextCompletionItems(contextSchema, prefix);
     }
     const cursor = clampPosition(expression, position);
+    if (isInsideStringLiteral(expression, cursor)) return [];
     const member = findMemberAccess(expression, cursor);
     if (member) {
       if (!member.chain) return [];
@@ -451,6 +457,36 @@ export namespace SpelCompletionEngine {
   function clampPosition(expression: string, position: number): number {
     if (!Number.isFinite(position) || position < 0) return 0;
     return position > expression.length ? expression.length : position;
+  }
+
+  /**
+   * Whether `position` falls inside a single- or double-quoted string literal.
+   *
+   * Mirrors `Tokenizer.eatStringLiteral`: the only escape is a doubled quote
+   * (`'it''s'`), there are no backslash escapes, and an unterminated literal
+   * still owns everything after its opening quote. A quote character of the
+   * other kind inside a literal is ordinary text.
+   */
+  function isInsideStringLiteral(expression: string, position: number): boolean {
+    let quote = '';
+    let i = 0;
+    while (i < position) {
+      const ch = expression.charAt(i);
+      if (!quote) {
+        if (ch === "'" || ch === '"') quote = ch;
+        i++;
+        continue;
+      }
+      if (ch === quote) {
+        if (expression.charAt(i + 1) === quote) {
+          i += 2;
+          continue;
+        }
+        quote = '';
+      }
+      i++;
+    }
+    return quote !== '';
   }
 
   /** A character that continues either a flat reference token or a member name. */
@@ -733,25 +769,34 @@ export namespace SpelCompletionEngine {
         continue;
       }
       if (ch === "'" || ch === '"') {
-        const previous = findOpeningQuote(expression, i);
-        if (previous < 0) return -1;
-        i = previous;
+        // No opening quote leaves `i` negative, so the loop ends and the
+        // function reports no match, the same as returning immediately.
+        i = findOpeningQuote(expression, i);
       }
     }
     return -1;
   }
 
+  /**
+   * Find the opening quote of a literal whose closing quote is at `quoteIndex`.
+   *
+   * Walks backwards and skips doubled quotes (`'it''s'`), which is how SpEL
+   * escapes a delimiter; a backslash is an ordinary character here, matching
+   * `Tokenizer.eatStringLiteral`.
+   */
   function findOpeningQuote(expression: string, quoteIndex: number): number {
     const quote = expression.charAt(quoteIndex);
-    for (let i = quoteIndex - 1; i >= 0; i--) {
-      if (expression.charAt(i) !== quote) continue;
-      let backslashes = 0;
-      for (let j = i - 1; j >= 0 && expression.charAt(j) === '\\'; j--) {
-        backslashes++;
+    let i = quoteIndex - 1;
+    for (; i >= 0; i--) {
+      const ch = expression.charAt(i);
+      if (ch !== quote) continue;
+      if (expression.charAt(i - 1) === quote) {
+        i--;
+        continue;
       }
-      if (backslashes % 2 === 0) return i;
+      break;
     }
-    return -1;
+    return i;
   }
 
   function flatCompletionItems(prefix: string, contextSchema?: ContextSchema): CompletionItem[] {

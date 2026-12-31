@@ -218,7 +218,7 @@ describe('receiver resolution', () => {
     expect(labelsAt('#order.getCustomer().dis')).toEqual(['display()']);
     expect(labelsAt('findItem(id1).')).toEqual(['qty', 'sku']);
     expect(labelsAt("findItem('a(b').")).toEqual(['qty', 'sku']);
-    expect(labelsAt("findItem('a\\'b)').")).toEqual(['qty', 'sku']);
+    expect(labelsAt("findItem('a''b)').")).toEqual(['qty', 'sku']);
     expect(labelsAt('findItem(wrap(1)).')).toEqual(['qty', 'sku']);
   });
 
@@ -338,6 +338,7 @@ describe('unresolved receivers and malformed chains', () => {
     expect(labelsAt('items[0.')).toEqual([]);
     expect(labelsAt("items['a].")).toEqual([]);
     expect(labelsAt('[0].')).toEqual([]);
+    expect(labelsAt('items].')).toEqual([]);
   });
 
   it('falls back to flat completion when the receiver cannot be parsed', () => {
@@ -379,6 +380,65 @@ describe('unresolved receivers and malformed chains', () => {
   it('rejects an unclosed parenthesis or quote in a receiver argument', () => {
     expect(resultAt("#order.findItem('x).").items).toEqual([]);
     expect(resultAt('#order.findItem(x).').items).toEqual([]);
+  });
+});
+
+describe('completions inside string literals', () => {
+  it('offers nothing inside an unterminated single- or double-quoted literal', () => {
+    expect(SpelCompletionEngine.getCompletionResult("'#order.", 8, schema)).toEqual({
+      from: 8,
+      prefix: '',
+      items: [],
+    });
+    expect(SpelCompletionEngine.getCompletionResult('"#order.', 8, schema)).toEqual({
+      from: 8,
+      prefix: '',
+      items: [],
+    });
+    expect(SpelCompletionEngine.getCompletionResult("'#ord", 5, schema).items).toEqual([]);
+  });
+
+  it('offers nothing before the closing quote of a closed literal', () => {
+    expect(SpelCompletionEngine.getCompletionResult("'#order.'", 8, schema)).toEqual({
+      from: 8,
+      prefix: '',
+      items: [],
+    });
+    expect(SpelCompletionEngine.getCompletionResult('"#order.amount"', 8, schema).items).toEqual(
+      [],
+    );
+  });
+
+  it('keeps the cursor inside a literal across doubled-quote escapes', () => {
+    const escaped = "'it''s #order.";
+    expect(SpelCompletionEngine.getCompletionResult(escaped, escaped.length, schema).items).toEqual(
+      [],
+    );
+    const withApostrophe = '"it\'s #order.';
+    expect(
+      SpelCompletionEngine.getCompletionResult(withApostrophe, withApostrophe.length, schema).items,
+    ).toEqual([]);
+  });
+
+  it('resumes member and flat completion after the literal closes', () => {
+    expect(labelsAt("'a' + #order.")).toEqual(
+      expect.arrayContaining(['items', 'total', 'getCustomer()']),
+    );
+    expect(labelsAt("'it''s' + #order.")).toEqual(expect.arrayContaining(['items']));
+    const afterClosed = SpelCompletionEngine.getCompletionResult("'abc'", 5, schema);
+    expect(afterClosed.from).toBe(5);
+    expect(afterClosed.prefix).toBe('');
+    expect(afterClosed.items.length).toBeGreaterThan(0);
+    expect(labelsAt('"double" + #order.')).toContain('items');
+  });
+
+  it('getContextCompletions returns nothing inside a literal as well', () => {
+    expect(SpelCompletionEngine.getContextCompletions("'#order.", 8, schema)).toEqual([]);
+    expect(
+      SpelCompletionEngine.getContextCompletions("'#order.", 8, schema, '#ord').map(
+        (item) => item.label,
+      ),
+    ).toEqual(['#order']);
   });
 });
 

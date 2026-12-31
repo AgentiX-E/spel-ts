@@ -311,9 +311,16 @@ describe('SpelFormatter — compact & minify gaps', () => {
     expect(result).toContain('1+2');
   });
 
-  it('minify preserves string literals with escaped quotes', () => {
-    const result = SpelFormatter.minify("'it\\'s'");
-    expect(result).toContain("'it\\'s'");
+  it('minify preserves string literals with doubled-quote escapes', () => {
+    expect(SpelFormatter.minify("'it''s  here'")).toBe("'it''s  here'");
+    expect(SpelFormatter.minify('"say ""hi""  now"')).toBe('"say ""hi""  now"');
+  });
+
+  it('minify keeps a backslash inside the literal and still collapses outside spaces', () => {
+    // `'a\'` is a complete SpEL string whose last character is a backslash: the
+    // quote is not escaped, so the second literal's spacing is not string content
+    // of the first one and must stay intact while the operator spaces collapse.
+    expect(SpelFormatter.minify("'a\\'  +  'b  c'")).toBe("'a\\'+'b  c'");
   });
 
   it('minify handles tabs and newlines in expression', () => {

@@ -37,12 +37,18 @@ export namespace SpelFormatter {
     for (let i = 0; i < expression.length; i++) {
       const ch = expression[i] ?? '';
       const prev = result[result.length - 1];
-      if ((ch === "'" || ch === '"') && (i === 0 || expression[i - 1] !== '\\')) {
-        if (inString === null) {
-          inString = ch;
-        } else if (inString === ch) {
-          inString = null;
+      if (inString === null) {
+        if (ch === "'" || ch === '"') inString = ch;
+      } else if (ch === inString) {
+        // SpEL escapes a delimiter by doubling it (`'it''s'`); a backslash is an
+        // ordinary character, so `'a\'` is a complete literal and the spaces of
+        // whatever follows it are still outside the string.
+        if (expression[i + 1] === inString) {
+          result += ch + ch;
+          i++;
+          continue;
         }
+        inString = null;
       }
       if (inString !== null) {
         result += ch;
