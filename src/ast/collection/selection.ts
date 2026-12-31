@@ -7,9 +7,9 @@ import { NodeType } from '../../language/node-type.js';
 export const enum SelectMode {
   /** .?[predicate] — return all matching elements */
   ALL = 'all',
-  /** .^[predicate] or .$[predicate] — return first matching element */
+  /** .^[predicate] — return the first matching element */
   FIRST = 'first',
-  /** .*[predicate] — return last matching element */
+  /** .$[predicate] — return the last matching element */
   LAST = 'last',
 }
 
@@ -107,7 +107,7 @@ export class Selection extends SpelNodeImpl {
 
   public toStringAST(): string {
     const prefix =
-      this.mode === SelectMode.FIRST ? '.^[' : this.mode === SelectMode.LAST ? '.*[' : '.?[';
+      this.mode === SelectMode.FIRST ? '.^[' : this.mode === SelectMode.LAST ? '.$[' : '.?[';
     return `${this.children[0]!.toStringAST()}${prefix}${this.children[1]!.toStringAST()}]`;
   }
 }

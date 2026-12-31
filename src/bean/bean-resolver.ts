@@ -3,10 +3,10 @@
  */
 export interface BeanResolver {
   /**
-   * Resolve @beanName reference
+   * Resolve `@beanName` reference
    *
    * @param name Bean name
-   * @param isFactoryBean whether this is &@bean (factory Bean)
+   * @param isFactoryBean whether this is `&@bean` (factory Bean)
    * @returns Bean instance
    * @throws SpelEvaluationException if Bean does not exist
    */

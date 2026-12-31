@@ -62,18 +62,18 @@ jobs:
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
           <title>@agentix-e/spel-ts — Pure TypeScript SpEL Evaluator</title>
-          <meta name="description" content="Pure TypeScript Spring Expression Language (SpEL) evaluator — zero native dependencies, 1030+ tests, 94%+ coverage. Full API docs and coverage reports. Browser & Node.js ready.">
+          <meta name="description" content="Pure TypeScript Spring Expression Language (SpEL) evaluator — zero native dependencies, 1,700+ tests, 97%+ coverage. Full API docs and coverage reports. Browser & Node.js ready.">
           <meta name="keywords" content="SpEL, Spring Expression Language, TypeScript, expression evaluator, expression parser, browser, Node.js, zero dependencies">
           <!-- Open Graph -->
           <meta property="og:title" content="@agentix-e/spel-ts — Pure TypeScript SpEL Evaluator">
-          <meta property="og:description" content="Production-grade TypeScript port of Spring Expression Language. Zero dependencies. Browser & Node.js ready. 1030+ tests passing at 94%+ coverage.">
+          <meta property="og:description" content="Production-grade TypeScript port of Spring Expression Language. Zero dependencies. Browser & Node.js ready. 1,700+ tests passing at 97%+ coverage.">
           <meta property="og:type" content="website">
           <meta property="og:url" content="https://AgentiX-E.github.io/spel-ts/">
           <meta property="og:site_name" content="AgentiX-E">
           <!-- Twitter Card -->
           <meta name="twitter:card" content="summary_large_image">
           <meta name="twitter:title" content="@agentix-e/spel-ts — Pure TypeScript SpEL Evaluator">
-          <meta name="twitter:description" content="Production-grade TypeScript port of Spring Expression Language. Zero dependencies. 1030+ tests.">
+          <meta name="twitter:description" content="Production-grade TypeScript port of Spring Expression Language. Zero dependencies. 1,700+ tests.">
           <!-- Schema.org -->
           <script type="application/ld+json">
           {

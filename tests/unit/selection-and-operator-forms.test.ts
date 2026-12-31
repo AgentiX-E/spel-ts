@@ -11,7 +11,12 @@
  * and are reached through a different path from the symbolic forms.
  */
 import { describe, expect, it } from 'vitest';
-import { SpelExpressionParser, SpelParseException } from '../../src/index.js';
+import {
+  SpelExpressionParser,
+  SpelFormatter,
+  SpelParseException,
+  StandardEvaluationContext,
+} from '../../src/index.js';
 
 const parser = new SpelExpressionParser();
 
@@ -52,6 +57,33 @@ describe('selection and projection forms', () => {
       'A',
       'B',
     ]);
+  });
+
+  it('renders and formats a last selection as .$[ rather than the invalid .*[', () => {
+    const ctx = new StandardEvaluationContext({
+      items: [
+        { name: 'a', price: 10 },
+        { name: 'b', price: 200 },
+        { name: 'c', price: 30 },
+      ],
+    });
+    const last = parser.parseExpression('items.$[price > 20]');
+    const rendered = last.toStringAST();
+    expect(rendered).toContain('items.$[');
+    expect(rendered).not.toContain('.*[');
+    // The rendered AST has to be readable by the same parser and mean the same thing.
+    expect(parser.parseExpression(rendered).getValueWithContext(ctx)).toEqual({
+      name: 'c',
+      price: 30,
+    });
+
+    const formatted = SpelFormatter.format('items.$[price > 20]');
+    expect(formatted).toContain('.$[');
+    expect(formatted).not.toContain('.*[');
+    expect(parser.parseExpression(formatted).getValueWithContext(ctx)).toEqual({
+      name: 'c',
+      price: 30,
+    });
   });
 });
 

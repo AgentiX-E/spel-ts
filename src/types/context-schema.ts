@@ -20,7 +20,7 @@ export interface ContextSchema {
   /** Variable declarations accessible via #varName */
   variables: Record<string, VariableSchema>;
 
-  /** Bean declarations accessible via @beanName or &@factory */
+  /** Bean declarations accessible via `@beanName` or `&@factory` */
   beans: Record<string, BeanSchema>;
 
   /** Type declarations accessible via T(TypeName) */

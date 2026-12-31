@@ -82,8 +82,8 @@ export enum TokenKind {
   // Projection/Selection
   PROJECTION = 47, // .![
   SELECTION = 48, // .?[
-  SELECT_FIRST = 49, // .$[ or .^[
-  SELECT_LAST = 50, // .*[
+  SELECT_FIRST = 49, // .^[
+  SELECT_LAST = 50, // .$[
 
   // Type reference
   TYPE_START = 51, // T( (internal use)

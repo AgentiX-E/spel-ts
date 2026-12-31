@@ -232,11 +232,17 @@ describe('receiver resolution', () => {
     expect(labelsAt('items.+[0].')).toEqual([]);
   });
 
-  it('does not resolve an element member after a selection or projection', () => {
+  it('narrows to the element type after first or last selection', () => {
+    expect(labelsAt('#order.items.^[qty > 1].')).toEqual(['qty', 'sku']);
+    expect(labelsAt('#order.items.$[qty > 1].')).toEqual(['qty', 'sku']);
+    expect(labelsAt('#order.items.$[qty > 1].sk')).toEqual(['sku']);
+    expect(labelsAt('#order.items.^[qty > 1].sku.')).toEqual([]);
+  });
+
+  it('does not resolve an element member after select-all, projection or the invalid star modifier', () => {
     expect(labelsAt('#order.items.?[qty > 1].')).toEqual([]);
-    expect(labelsAt('#order.items.^[qty > 1].')).toEqual([]);
-    expect(labelsAt('#order.items.*[qty > 1].')).toEqual([]);
     expect(labelsAt('#order.items.![qty].')).toEqual([]);
+    expect(labelsAt('#order.items.*[qty > 1].')).toEqual([]);
   });
 
   it('falls back to the field type when elementType is unknown', () => {
@@ -457,6 +463,19 @@ describe('completion result boundary and flat regressions', () => {
     expect(SpelCompletionEngine.getCompletions('#订单', 3, rootless).map((i) => i.label)).toEqual([
       '#订单',
     ]);
+  });
+
+  it('offers SpEL spellings for the collection-operator snippets', () => {
+    const snippets = SpelCompletionEngine.getStaticCompletions().filter(
+      (item) => item.kind === CompletionKind.SNIPPET,
+    );
+    const labels = snippets.map((item) => item.label);
+    expect(labels).toContain('.$[]');
+    expect(labels).toContain('.^[]');
+    expect(labels).toContain('.?[]');
+    expect(labels).toContain('.![]');
+    expect(labels).not.toContain('.*[]');
+    expect(snippets.find((item) => item.label === '.$[]')?.insertText).toBe('.$[$1]');
   });
 
   it('reads a long member prefix in one pass', { timeout: 2000 }, () => {

@@ -20,9 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   than falling back to the flat list. Non-member positions keep the previous flat behaviour.
 - Collection fields resolve through their declared `elementType` (falling back to the field's
   own type), and a plain index narrows to the indexed element: `#order.items[0].` completes
-  the element's members, including nested indexes and quoted keys. Selection and projection
-  operators (`.?[]`, `.^[]`, `.*[]`, `.![]`) keep a collection result and yield no element
-  members.
+  the element's members, including nested indexes and quoted keys. First and last selection
+  (`.^[...]`, `.$[...]`) return one matching element, so they narrow to the element type as
+  well. Select-all (`.?[...]`) and projection (`.![...]`) keep a collection result and yield no
+  element members. The collection-operator snippet list offers the SpEL spellings (`.?[]`,
+  `.^[]`, `.$[]`, `.![]`).
 - `CompletionResult` (`{ from, prefix, items }`) and `getCompletionResult(expression, position,
   contextSchema?)`, which expose the replacement range alongside the items. `getCompletions`
   returns the same items and is unchanged in signature.
@@ -38,6 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`Selection.toStringAST()` rendered a last selection as `.*[...]`.** That is not SpEL: the
+  tokenizer and parser reject the `.*[` modifier, so `SpelFormatter.format('items.$[x]')`
+  produced an expression that failed to re-parse. It now emits `.$[...]`. The completion
+  engine's collection-operator snippet and the tokenizer comments carried the same stale
+  spelling and are corrected to `.$[]`.
 - A type receiver's instance-member list no longer includes its `staticMethods`; static members
   appear only on the type itself, matching SpEL's `T(...)` access.
 - **Invalid-character tokenizer errors carried swapped constructor arguments.** The three

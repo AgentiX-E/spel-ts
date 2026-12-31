@@ -146,9 +146,10 @@ SpelCompletionEngine.getContextCompletions('#order.fi', 9, schema); // -> findIt
 
 The flat list still applies outside a member access: keywords, operators, variables, beans, type
 references and functions are offered by prefix. `CompletionResult` carries `from`, `prefix` and
-`items`; `getCompletions` returns the same items as before. Selection and projection operators
-(`.?[]`, `.![]`, `.^[]`, `.*[]`) produce a collection, so a member after them is not resolved as
-an element member.
+`items`; `getCompletions` returns the same items as before. First and last selection (`.^[]`,
+`.$[]`) yield a single element and therefore complete that element's members, like an index;
+select-all (`.?[]`) and projection (`.![]`) produce a collection, so a member after them is not
+resolved as an element member.
 
 ### Core Classes
 
@@ -173,8 +174,8 @@ import {
 
 | Metric | Value |
 |--------|-------|
-| Tests | 1,697 passing |
-| Coverage | 97.15% statements / 96.19% branches / 97.67% functions / 97.28% lines |
+| Tests | 1,700 passing |
+| Coverage | 97.15% statements / 96.26% branches / 97.67% functions / 97.29% lines |
 | TypeScript | 5.x strict mode |
 | Bundles | ESM + CJS |
 | Dependencies | 0 runtime dependencies |
@@ -182,7 +183,7 @@ import {
 ## FAQ
 
 ### Is spel-ts fully compatible with Spring's SpEL?
-Yes. spel-ts implements the complete SpEL grammar specification and passes 1,110+ test cases covering all operator types, collection operations, type references, and edge cases defined in the Spring reference manual.
+Yes. spel-ts implements the complete SpEL grammar specification and passes 1,700+ test cases covering all operator types, collection operations, type references, and edge cases defined in the Spring reference manual.
 
 ### Can I use it in the browser?
 Yes. spel-ts has zero native dependencies and ships as both ESM and CJS bundles. It has been tested in Chrome, Firefox, Safari, and Edge.
@@ -191,7 +192,7 @@ Yes. spel-ts has zero native dependencies and ships as both ESM and CJS bundles.
 Unlike generic expression parsers (mathjs, expr-eval), spel-ts specifically targets Spring SpEL compatibility — making it the only choice for projects migrating from or integrating with Spring ecosystems.
 
 ### What's the performance like?
-The parser is hand-written (not generated) and optimized for TypeScript. Typical expressions evaluate in microseconds. Over 1,680 tests validate correctness and performance characteristics, including an executable conformance corpus that cites the Spring Framework for every case.
+The parser is hand-written (not generated) and optimized for TypeScript. Typical expressions evaluate in microseconds. Over 1,700 tests validate correctness and performance characteristics, including an executable conformance corpus that cites the Spring Framework for every case.
 
 ## License
 

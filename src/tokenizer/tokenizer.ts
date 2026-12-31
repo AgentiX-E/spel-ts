@@ -469,7 +469,7 @@ export class Tokenizer {
 
       case 46: {
         // .
-        // Check for .![ .?[ .$[ .^[ .*[ or ..
+        // Check for .![ .?[ .$[ .^[ or ..
         if (this.pos < this.maxPos) {
           const next = this.expression.charCodeAt(this.pos);
           if (next === 46) {

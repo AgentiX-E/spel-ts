@@ -206,10 +206,10 @@ const STATIC_COMPLETIONS: CompletionItem[] = [
     sortPriority: 20,
   },
   {
-    label: '.*[]',
+    label: '.$[]',
     kind: CompletionKind.SNIPPET,
     detail: 'Collection selection (last)',
-    insertText: '.*[$1]',
+    insertText: '.$[$1]',
     sortPriority: 20,
   },
   {
@@ -561,15 +561,20 @@ export namespace SpelCompletionEngine {
       if (last === ']') {
         const open = findMatchingOpen(expression, i - 1, '[', ']');
         if (open < 0) return null;
-        // Selection and projection (`.?[]`, `.^[]`, `.*[]`, `.![]`) keep a
-        // collection result, so a member after them is not an element member.
-        // A plain index narrows to the indexed element and stays transparent.
+        // A selection or projection modifier is written after a dot. First and
+        // last selection (`.^[]`, `.$[]`) return one matching element, so they
+        // narrow to the element type like a plain index. Select-all (`.?[]`)
+        // and projection (`.![]`) keep a collection result, so a member after
+        // them is not an element member. `.*[]` is not SpEL at all.
         const operator = expression.charAt(open - 1);
-        if (
-          expression.charAt(open - 2) === '.' &&
-          (operator === '?' || operator === '!' || operator === '^' || operator === '*')
-        ) {
-          return null;
+        if (expression.charAt(open - 2) === '.') {
+          if (operator === '^' || operator === '$') {
+            i = open - 2;
+            continue;
+          }
+          if (operator === '?' || operator === '!' || operator === '*') {
+            return null;
+          }
         }
         i = open;
         continue;
