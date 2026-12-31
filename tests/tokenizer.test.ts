@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { Tokenizer } from '../src/tokenizer/tokenizer.js';
 import { TokenKind } from '../src/tokenizer/token-kind.js';
 import { Token } from '../src/tokenizer/token.js';
+import { SpelParseException } from '../src/error/spel-parse-exception.js';
+import { SpelMessage } from '../src/error/spel-message.js';
 
 describe('Tokenizer', () => {
   // ===== Test Group 1: Whitespace Handling =====
@@ -479,5 +481,26 @@ describe('Tokenizer', () => {
       const token = new Token(TokenKind.IDENTIFIER, 10, 15, 'hello');
       expect(token.length).toBe(5);
     });
+  });
+});
+
+describe('invalid characters', () => {
+  it.each([
+    ['&', 0],
+    ['|', 0],
+    ['~', 0],
+    ['1 + ~', 4],
+  ])('reports the position and message code for %s', (expression, position) => {
+    let caught: unknown;
+    try {
+      new Tokenizer(expression).tokenize();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(SpelParseException);
+    const exception = caught as SpelParseException;
+    expect(exception.position).toBe(position);
+    expect(exception.messageCode).toBe(SpelMessage.NOT_VALID_CHAR);
+    expect(exception.inserts).toEqual([expression.charAt(position)]);
   });
 });

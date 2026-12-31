@@ -439,7 +439,7 @@ export class Tokenizer {
           this.pos++;
           return new Token(TokenKind.AMP_AT, start, this.pos, '&@');
         }
-        throw new SpelParseException(SpelMessage.NOT_VALID_CHAR, start, '&');
+        throw new SpelParseException(start, SpelMessage.NOT_VALID_CHAR, '&');
       }
 
       case 124: {
@@ -449,7 +449,7 @@ export class Tokenizer {
           this.pos++;
           return new Token(TokenKind.OR, start, this.pos, '||');
         }
-        throw new SpelParseException(SpelMessage.NOT_VALID_CHAR, start, '|');
+        throw new SpelParseException(start, SpelMessage.NOT_VALID_CHAR, '|');
       }
 
       case 63: {
@@ -518,7 +518,7 @@ export class Tokenizer {
       }
 
       default:
-        throw new SpelParseException(SpelMessage.NOT_VALID_CHAR, start, String.fromCharCode(ch));
+        throw new SpelParseException(start, SpelMessage.NOT_VALID_CHAR, String.fromCharCode(ch));
     }
   }
 
